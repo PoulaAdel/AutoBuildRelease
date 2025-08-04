@@ -23,20 +23,38 @@ jobs:
 
       - name: Generate version files
         run: |
-          mkdir -p installer
-          # version.nsh
-          cat > installer/version.nsh <<EOF
-!define VERSION "${{ steps.load.outputs.version }}"
-EOF
-          # version_file.txt
-          sed "s/\${major}/${{ steps.load.outputs.version%%.* }}/;s/\${minor}/${{ steps.load.outputs.version#*. }}/;s/\${patch}/${{ steps.load.outputs.version##*. }}/;s/\${major}.${{ steps.load.outputs.version#*. }}.${{ steps.load.outputs.version##*. }}/${{ steps.load.outputs.version }}/g" version_file.txt > version_temp.txt
+          version="${{ steps.load.outputs.version }}"
+          major=$(echo $version | cut -d. -f1)
+          minor=$(echo $version | cut -d. -f2)
+          patch=$(echo $version | cut -d. -f3)
+          
+          # Update version_file.txt
+          sed "s/\${major}/$major/g; s/\${minor}/$minor/g; s/\${patch}/$patch/g" version_file.txt > version_temp.txt
           mv version_temp.txt version_file.txt
+          
+          # Update installer/version.nsh
+          sed "s/\${major}/$major/g; s/\${minor}/$minor/g; s/\${patch}/$patch/g" installer/version.nsh > installer/version_temp.nsh
+          mv installer/version_temp.nsh installer/version.nsh
+
+      - name: Upload version files
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-files
+          path: |
+            version_file.txt
+            installer/version.nsh
 
   build-windows:
     needs: prepare
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Download version files
+        uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: .
 
       - name: Setup Tools
         run: |
@@ -51,12 +69,17 @@ EOF
           "C:\Program Files (x86)\NSIS\makensis.exe" installer\installer.nsi
 
       - name: Sign Artifacts
+        if: ${{ secrets.CERT_PATH != '' && secrets.CERT_PASS != '' }}
         env:
           CERT_PATH: ${{ secrets.CERT_PATH }}
           CERT_PASS: ${{ secrets.CERT_PASS }}
         run: |
-          signtool sign /fd SHA256 /a /f "%CERT_PATH%" /p "%CERT_PASS%" dist/APP_NAME/APP_NAME.exe
-          signtool sign /fd SHA256 /a /f "%CERT_PATH%" /p "%CERT_PASS%" build/APP_NAME_Installer.exe
+          if exist "%CERT_PATH%" (
+            signtool sign /fd SHA256 /a /f "%CERT_PATH%" /p "%CERT_PASS%" dist/APP_NAME/APP_NAME.exe
+            signtool sign /fd SHA256 /a /f "%CERT_PATH%" /p "%CERT_PASS%" build/APP_NAME_Installer.exe
+          ) else (
+            echo "Certificate not found, skipping signing"
+          )
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
@@ -67,7 +90,7 @@ EOF
             build/APP_NAME_Installer.exe
 
   create-release:
-    needs: build-windows
+    needs: [prepare, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -78,6 +101,11 @@ EOF
           name: APP_NAME-${{ needs.prepare.outputs.version }}
           path: release_artifacts/
 
+      - name: Create ZIP archive
+        run: |
+          cd release_artifacts/dist
+          zip -r ../APP_NAME.zip APP_NAME/
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
@@ -85,4 +113,4 @@ EOF
           name: APP_NAME ${{ needs.prepare.outputs.version }}
           files: |
             release_artifacts/build/APP_NAME_Installer.exe
-            release_artifacts/dist/APP_NAME.zip
+            release_artifacts/APP_NAME.zip
