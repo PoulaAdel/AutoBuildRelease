@@ -1,0 +1,6 @@
+!define APP_NAME "APP_NAME"
+!define COMPANY_NAME "COMPANY_NAME"
+!define DESCRIPTION "PROJECT_DESCRIPTION"
+!define VERSION "${major}.${minor}.${patch}"
+!define INSTALL_DIR "$LOCALAPPDATA\${APP_NAME}"
+!define PUBLISHER "${COMPANY_NAME}"

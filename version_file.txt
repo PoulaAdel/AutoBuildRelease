@@ -1,0 +1,6 @@
+# UTF-8
+CompanyName=COMPANY_NAME
+FileDescription=PROJECT_DESCRIPTION
+ProductName=APP_NAME
+FileVersion=${major}.${minor}.${patch}
+ProductVersion=${major}.${minor}.${patch}

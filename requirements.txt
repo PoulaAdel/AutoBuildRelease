@@ -1,0 +1,4 @@
+pyinstaller>=5.0
+playwright>=1.0
+apscheduler>=3.0
+webdriver-manager>=3.0
